@@ -1,5 +1,6 @@
 import { TruncatedError, parseDicom } from '../lib/dicom.js';
-import { decodeInstance, scanRecord, setCodecLoader, thumbnail } from '../lib/pixels.js';
+import { IMAGE_EXT, plainRecord } from '../lib/index.js';
+import { decodeInstance, pyramid, scanRecord, setCodecLoader, thumbnail } from '../lib/pixels.js';
 
 // Codecs are loaded on first use only, so a folder of plain images never downloads the WASM.
 // The Emscripten glue is CommonJS; depending on the bundler path the factory is
@@ -22,7 +23,20 @@ setCodecLoader({
 
 const HEADER_PROBE = 512 * 1024;
 
+/** A .jpg/.jpeg/.png without the DICM preamble: decoded by the browser as a plain image. */
+async function isPlainImage(file) {
+  if (!IMAGE_EXT.test(file.name)) return false;
+  const head = new Uint8Array(await file.slice(128, 132).arrayBuffer());
+  return String.fromCharCode(...head) !== 'DICM';
+}
+
 async function scan(file, extra) {
+  if (await isPlainImage(file)) {
+    const bmp = await createImageBitmap(file);
+    const rec = plainRecord(extra, bmp.width, bmp.height);
+    bmp.close();
+    return rec;
+  }
   let parsed;
   try {
     const head = file.size > HEADER_PROBE ? file.slice(0, HEADER_PROBE) : file;
@@ -47,7 +61,27 @@ function transferables(res) {
   return [...set];
 }
 
+async function decodeImage(file) {
+  const bmp = await createImageBitmap(file);
+  const { width: w, height: h } = bmp;
+  const ctx = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(bmp, 0, 0);
+  bmp.close();
+  const rgba = ctx.getImageData(0, 0, w, h).data;
+  return { kind: 'rgb', width: w, height: h, nframes: 1, frames: [pyramid(rgba, w, h, 4)] };
+}
+
 async function thumbBlob(file, source, size) {
+  if (await isPlainImage(file)) {
+    const bmp = await createImageBitmap(file);
+    const s = Math.min(1, size / Math.max(bmp.width, bmp.height));
+    const out = new OffscreenCanvas(Math.max(1, Math.round(bmp.width * s)), Math.max(1, Math.round(bmp.height * s)));
+    const ctx = out.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(bmp, 0, 0, out.width, out.height);
+    bmp.close();
+    return out.convertToBlob({ type: 'image/webp', quality: 0.9 });
+  }
   const t = await thumbnail(await file.arrayBuffer(), size, source ? await source.arrayBuffer() : null);
   if (!t) return null;
   const src = new OffscreenCanvas(t.w, t.h);
@@ -66,7 +100,7 @@ self.onmessage = async (e) => {
     if (op === 'scan') {
       self.postMessage({ id, ok: true, result: await scan(file, extra) });
     } else if (op === 'decode') {
-      const res = await decodeInstance(await file.arrayBuffer());
+      const res = (await isPlainImage(file)) ? await decodeImage(file) : await decodeInstance(await file.arrayBuffer());
       self.postMessage({ id, ok: true, result: res }, transferables(res));
     } else if (op === 'thumb') {
       self.postMessage({ id, ok: true, result: await thumbBlob(file, source, size || 160) });

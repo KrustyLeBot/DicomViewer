@@ -19,6 +19,7 @@ Both versions do the same thing:
 - Nest derived objects (SEG, SR, SC, …) under the image they reference, with link connectors and a "Linked objects" list.
 - Draw a SEG on top of its source image (segment colours from the file, adjustable opacity, contour).
 - Render SR documents as a readable report, with clickable evidence thumbnails.
+- Show plain images (`.jpg`, `.jpeg`, `.png`) found next to the DICOM files: an image named after a DICOM file (`IMG0_result.jpg` next to `IMG0`) is nested under it, other images go in the study of their folder. They have no DICOM tags.
 - Show every DICOM tag, with nested sequences and a filter.
 - Edit tags: change a value (nested sequences included), add a tag, delete a tag. Ctrl+Z undoes the last edit.
 - Delete an instance from disk.

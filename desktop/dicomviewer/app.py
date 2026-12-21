@@ -524,7 +524,8 @@ class MainWindow(QMainWindow):
     def open_files_dialog(self):
         start = self.settings.value("last_dir", "") or os.getcwd()
         files, _ = QFileDialog.getOpenFileNames(self, "Open DICOM files", start,
-                                                "DICOM files (*.dcm *.dicom *.dic);;All files (*)")
+                                                "DICOM files (*.dcm *.dicom *.dic);;"
+                                                "Images (*.jpg *.jpeg *.png);;All files (*)")
         if files:
             self.open_paths(files)
 
@@ -664,7 +665,8 @@ class MainWindow(QMainWindow):
         self._set_info(rec)
         self._fill_links(rec)
         ds = self._header(rec)
-        self.tags.load(ds)
+        self.tags.load(ds, message="Image file: no DICOM tags" if rec.plain else None)
+        self.btn_add_tag.setEnabled(ds is not None)
         if rec.is_sr or not rec.has_pixels:
             self.disp = {"mode": "sr", "sop": sop, "segs": [], "frame": 0}
             self.framebar.setVisible(False)
@@ -1128,6 +1130,8 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------ right panel
     def _header(self, rec):
+        if rec.plain:
+            return None
         ds = self.header_cache.get(rec.sop)
         if ds is None:
             try:
@@ -1149,7 +1153,7 @@ class MainWindow(QMainWindow):
             self.info_sub.setText("")
             return
         self.info_title.setText(rec.title)
-        self.info_sub.setText(rec.sop_class_name)
+        self.info_sub.setText(f"{rec.modality} image file, no DICOM header" if rec.plain else rec.sop_class_name)
         ds = self.header_cache.get(rec.sop) or self._header(rec)
         ts = ""
         try:
@@ -1161,8 +1165,9 @@ class MainWindow(QMainWindow):
                 ("Dimensions", f"{rec.cols} × {rec.rows}" + (f"  ·  {rec.frames} frames" if rec.frames > 1 else "")
                  if rec.has_pixels else "—"),
                 ("Transfer syntax", ts or "—"),
-                ("File", f"{rec.file_name}  ·  {human_size(rec.size)}"),
-                ("SOP Instance", rec.sop)]
+                ("File", f"{rec.file_name}  ·  {human_size(rec.size)}")]
+        if not rec.plain:
+            rows.append(("SOP Instance", rec.sop))
         for i, (k, v) in enumerate(rows):
             kl = QLabel(k, objectName="Key")
             vl = QLabel(v, objectName="Val")

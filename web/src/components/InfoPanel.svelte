@@ -33,14 +33,14 @@
 {#if rec}
   <div class="info">
     <div class="title">{title(rec)}</div>
-    <div class="sub">{sopClassName(rec.sopClass)}</div>
+    <div class="sub">{rec.plain ? 'Image file, not DICOM' : sopClassName(rec.sopClass)}</div>
     <div class="grid">
       <span>Modality</span><span>{rec.modality}</span>
       <span>Instance</span><span>{rec.instanceNumber || '—'}</span>
       <span>Dimensions</span><span>{rec.hasPixels ? `${rec.cols} × ${rec.rows}${rec.frames > 1 ? `  ·  ${rec.frames} frames` : ''}` : '—'}</span>
-      <span>Transfer syntax</span><span>{transferSyntaxName(rec.transferSyntax)}</span>
+      {#if !rec.plain}<span>Transfer syntax</span><span>{transferSyntaxName(rec.transferSyntax)}</span>{/if}
       <span>File</span><span title={rec.path}>{fileName(rec)}  ·  {humanSize(rec.size || 0)}</span>
-      <span>SOP Instance</span><span class="uid">{rec.sop}</span>
+      {#if !rec.plain}<span>SOP Instance</span><span class="uid">{rec.sop}</span>{/if}
     </div>
     <div class="actions">
       <button onclick={() => app.download(rec.sop)}>Download file</button>

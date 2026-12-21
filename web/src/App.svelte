@@ -235,6 +235,9 @@
         </div>
         <div class="panel tags">
           <div class="panel-title">DICOM tags</div>
+          {#if app.record(app.cur)?.plain}
+            <p class="no-tags">Image file: no DICOM tags.</p>
+          {:else}
           <TagTable
             parsed={app.header}
             editable={!!app.header && !!app.cur}
@@ -242,6 +245,7 @@
             ondelete={(row) => (app.tagDelete = row)}
             onadd={() => (app.tagEdit = { mode: 'add' })}
           />
+          {/if}
         </div>
       </section>
     </main>

@@ -155,7 +155,7 @@ export class App {
     this.scanning = false;
     this.rev++;
     if (!this.index.records.size) {
-      this.message = 'No DICOM files found';
+      this.message = 'No DICOM files or images found';
       return;
     }
     const order = this.order();
@@ -268,6 +268,7 @@ export class App {
   }
 
   async headerOf(sop) {
+    if (this.record(sop)?.plain) return null;
     if (this.headers.has(sop)) return this.headers.get(sop);
     const file = await getFile(this.entries.get(sop));
     let parsed;

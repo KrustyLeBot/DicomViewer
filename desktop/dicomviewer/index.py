@@ -1,7 +1,10 @@
 """In-memory index of scanned instances, grouped by study, with reference links."""
+import os
+from collections import Counter
 from dataclasses import dataclass, field
 
-MODALITY_ORDER = {"SEG": 1, "SR": 2, "PR": 3, "SC": 4, "OT": 5}
+MODALITY_ORDER = {"SEG": 1, "SR": 2, "PR": 3, "SC": 4, "OT": 5, "JPEG": 6, "PNG": 6}
+PLAIN_COPY = ("study_uid", "patient_name", "patient_id", "study_date", "study_desc", "accession")
 SEG_CLASS = "1.2.840.10008.5.1.4.1.1.66.4"
 
 
@@ -28,6 +31,7 @@ class Record:
     frames: int
     has_pixels: bool
     refs: list = field(default_factory=list)
+    plain: bool = False     # .jpg/.png file without DICOM header
 
     @property
     def is_seg(self):
@@ -77,7 +81,37 @@ class DicomIndex:
     def remove(self, sop):
         self.records.pop(sop, None)
 
+    def _place_plain(self):
+        """Puts plain images under the DICOM file they are named after, else in their folder's study."""
+        by_dir = {}
+        for r in self.records.values():
+            if not r.plain:
+                by_dir.setdefault(os.path.normcase(os.path.dirname(r.path)), []).append(r)
+        for r in self.records.values():
+            if not r.plain:
+                continue
+            folder = os.path.dirname(r.path)
+            dicoms = by_dir.get(os.path.normcase(folder), [])
+            name = os.path.splitext(r.file_name)[0].lower()
+            owner, best = None, 0
+            for c in dicoms:
+                s = os.path.splitext(c.file_name)[0].lower()
+                if s and name.startswith(s) and len(s) > best:
+                    owner, best = c, len(s)
+            r.refs = [owner.sop] if owner else []
+            if owner is None and dicoms:
+                uid = Counter(c.study_uid for c in dicoms).most_common(1)[0][0]
+                owner = next(c for c in dicoms if c.study_uid == uid)
+            if owner is not None:
+                for k in PLAIN_COPY:
+                    setattr(r, k, getattr(owner, k))
+            else:
+                r.study_uid = "folder:" + folder
+                r.patient_name = os.path.basename(folder) or "Images"
+                r.patient_id = r.study_date = r.study_desc = r.accession = ""
+
     def rebuild(self):
+        self._place_plain()
         self.studies = {}
         self.parent = {}
         self.children = {}

@@ -9,13 +9,14 @@ from pydicom.encaps import generate_frames
 from pydicom.uid import JPEG2000, JPEG2000Lossless, JPEGBaseline8Bit, UID
 
 try:
-    from PIL import Image
+    from PIL import Image, ImageOps
 except ImportError:  # pragma: no cover
-    Image = None
+    Image = ImageOps = None
 
 REF_SOP_TAG = 0x00081155
 MIN_LEVEL_SIZE = 256
 PIL_SYNTAXES = {JPEGBaseline8Bit, JPEG2000, JPEG2000Lossless}
+PLAIN_EXT = {".jpg": "JPEG", ".jpeg": "JPEG", ".png": "PNG"}
 
 
 def warmup():
@@ -69,11 +70,78 @@ def read_header(path):
     return pydicom.dcmread(path, stop_before_pixels=True, force=True)
 
 
+def _has_preamble(path):
+    with open(path, "rb") as f:
+        head = f.read(132)
+    return len(head) >= 132 and head[128:132] == b"DICM"
+
+
+def plain_kind(path):
+    """'JPEG' / 'PNG' for a plain image file, None otherwise (a DICOM named .jpg stays DICOM)."""
+    kind = PLAIN_EXT.get(os.path.splitext(path)[1].lower())
+    if kind is None:
+        return None
+    try:
+        return None if _has_preamble(path) else kind
+    except OSError:
+        return None
+
+
+def _oriented_size(im):
+    w, h = im.size
+    try:
+        # EXIF orientations 5-8 rotate by 90 degrees: the displayed image is h x w.
+        if im.getexif().get(0x0112) in (5, 6, 7, 8):
+            return h, w
+    except Exception:
+        pass
+    return w, h
+
+
+def _scan_plain(path, kind):
+    if Image is None:
+        return None
+    try:
+        with Image.open(path) as im:
+            w, h = _oriented_size(im)
+        size = os.path.getsize(path)
+    except Exception:
+        return None
+    path = os.path.abspath(path)
+    # Study, refs and patient fields are filled in by DicomIndex.rebuild from the DICOM files next to it.
+    return {
+        "path": path,
+        "size": size,
+        "sop": "file:" + path,
+        "sop_class": "",
+        "sop_class_name": "",
+        "modality": kind,
+        "study_uid": "folder:" + os.path.dirname(path),
+        "series_uid": "",
+        "series_number": 0,
+        "series_desc": os.path.basename(path),
+        "instance_number": 0,
+        "patient_name": os.path.basename(os.path.dirname(path)),
+        "patient_id": "",
+        "study_date": "",
+        "study_desc": "",
+        "accession": "",
+        "rows": int(h),
+        "cols": int(w),
+        "frames": 1,
+        "has_pixels": True,
+        "refs": [],
+        "plain": True,
+    }
+
+
 def scan_file(path):
     try:
-        with open(path, "rb") as f:
-            head = f.read(132)
-        is_part10 = len(head) >= 132 and head[128:132] == b"DICM"
+        is_part10 = _has_preamble(path)
+        if not is_part10:
+            kind = PLAIN_EXT.get(os.path.splitext(path)[1].lower())
+            if kind:
+                return _scan_plain(path, kind)
         if not is_part10 and not path.lower().endswith((".dcm", ".dicom", ".dic")):
             return None
         ds = pydicom.dcmread(path, stop_before_pixels=True, force=not is_part10)
@@ -350,7 +418,27 @@ def _decode_seg(ds):
     }
 
 
+def _plain_rgb(im):
+    im = ImageOps.exif_transpose(im)
+    if im.mode in ("I", "I;16", "I;16B", "I;16L", "F"):
+        # 16-bit / float PNG: convert("RGB") would clip, so rescale to 8 bits first.
+        a = np.asarray(im, dtype=np.float32)
+        mx = float(a.max()) or 1.0
+        g = np.clip(a * (255.0 / (65535.0 if mx > 255 else 255.0)), 0, 255).astype(np.uint8)
+        return np.ascontiguousarray(np.dstack([g] * 3))
+    return np.ascontiguousarray(np.asarray(im.convert("RGB")))
+
+
+def _decode_plain(path):
+    with Image.open(path) as im:
+        a = _plain_rgb(im)
+    h, w = a.shape[:2]
+    return {"kind": "rgb", "width": int(w), "height": int(h), "nframes": 1, "frames": [pyramid(a)]}
+
+
 def decode_instance(path):
+    if plain_kind(path):
+        return _decode_plain(path)
     ds = pydicom.dcmread(path)
     if _s(ds, "Modality").upper() == "SEG" or _s(ds, "SOPClassUID") == "1.2.840.10008.5.1.4.1.1.66.4":
         return _decode_seg(ds)
@@ -438,6 +526,10 @@ def _fit_thumb(u8, size):
 def thumbnail(path, size=160, source_path=None):
     """RGB uint8 thumbnail. For SEG with a source, overlays the mask on the source thumbnail."""
     try:
+        if plain_kind(path):
+            with Image.open(path) as im:
+                im.draft("RGB", (size * 2, size * 2))  # JPEG: decode at a reduced scale
+                return _fit_thumb(_plain_rgb(im), size)
         ds = pydicom.dcmread(path)
         mod = _s(ds, "Modality").upper()
         if mod == "SEG":

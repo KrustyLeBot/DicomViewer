@@ -48,9 +48,11 @@ class TagModel(QStandardItemModel):
         self._vrc = QColor(theme.DIM)
         self._seqc = QColor(theme.LINK)
 
-    def load(self, ds):
+    def load(self, ds, message=None):
         self.removeRows(0, self.rowCount())
         if ds is None:
+            if message:
+                self.invisibleRootItem().appendRow(self._row("", message, "", ""))
             return
         root = self.invisibleRootItem()
         if getattr(ds, "file_meta", None) is not None and len(ds.file_meta):
@@ -218,10 +220,10 @@ class TagView(QTreeView):
         self._timer.timeout.connect(self._apply_filter)
         self._pending = ""
 
-    def load(self, ds, editable=True):
+    def load(self, ds, editable=True, message=None):
         self.editable = editable and ds is not None
         self.setUpdatesEnabled(False)
-        self.model_.load(ds)
+        self.model_.load(ds, message)
         if self._pending:
             self.expandAll()
         self.setUpdatesEnabled(True)

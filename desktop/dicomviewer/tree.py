@@ -276,7 +276,7 @@ class StudyTree(QTreeWidget):
         it.setData(0, ROLE_KIND, "instance")
         it.setData(0, ROLE_SOP, sop)
         rec = self.index_ref.records[sop]
-        it.setToolTip(0, f"{rec.sop_class_name}\n{rec.path}")
+        it.setToolTip(0, f"{rec.sop_class_name or rec.modality}\n{rec.path}")
         self.items[sop] = it
         if depth < 8:
             for c in self.index_ref.children.get(sop, []):

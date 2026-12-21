@@ -170,3 +170,8 @@ input[type='checkbox'] {
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
+.no-tags {
+  margin: 12px;
+  color: var(--dim);
+}

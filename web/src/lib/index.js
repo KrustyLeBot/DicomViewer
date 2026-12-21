@@ -1,5 +1,5 @@
 // Scanned instances grouped by study, with reference links (port of the desktop index).
-const MODALITY_ORDER = { SEG: 1, SR: 2, PR: 3, SC: 4, OT: 5 };
+const MODALITY_ORDER = { SEG: 1, SR: 2, PR: 3, SC: 4, OT: 5, JPEG: 6, PNG: 6 };
 const SEG_CLASS = '1.2.840.10008.5.1.4.1.1.66.4';
 
 export const isSeg = (r) => r.modality.toUpperCase() === 'SEG' || r.sopClass === SEG_CLASS;
@@ -53,6 +53,38 @@ export const sopClassName = (uid) => SOP_CLASSES[uid] || uid || '';
 export const transferSyntaxName = (uid) => TRANSFER_SYNTAXES[uid] || uid || '';
 export const fileName = (r) => r.path.split('/').pop();
 
+/** Plain image files (not DICOM) shown next to the DICOM files of their folder. */
+export const IMAGE_EXT = /\.(jpe?g|png)$/i;
+const dirOf = (path) => path.slice(0, Math.max(0, path.lastIndexOf('/')));
+const stem = (name) => name.replace(/\.[^.]*$/, '');
+
+export function plainRecord(extra, width, height) {
+  const name = extra.path.split('/').pop();
+  return {
+    ...extra,
+    plain: true,
+    sop: `file:${extra.path}`,
+    sopClass: '',
+    modality: /\.png$/i.test(name) ? 'PNG' : 'JPEG',
+    studyUid: '',
+    seriesUid: '',
+    seriesNumber: 0,
+    seriesDesc: name,
+    instanceNumber: 0,
+    patientName: '',
+    patientId: '',
+    studyDate: '',
+    studyDesc: '',
+    accession: '',
+    rows: height,
+    cols: width,
+    frames: 1,
+    hasPixels: true,
+    transferSyntax: '',
+    refs: [],
+  };
+}
+
 export class DicomIndex {
   constructor() {
     this.clear();
@@ -76,7 +108,46 @@ export class DicomIndex {
     this.records.delete(sop);
   }
 
+  /** Puts plain images under the DICOM file they are named after, else in their folder's study. */
+  _placePlain() {
+    const byDir = new Map();
+    for (const r of this.records.values()) {
+      if (r.plain) continue;
+      const d = dirOf(r.path);
+      if (!byDir.has(d)) byDir.set(d, []);
+      byDir.get(d).push(r);
+    }
+    for (const r of this.records.values()) {
+      if (!r.plain) continue;
+      const dir = dirOf(r.path);
+      const dicoms = byDir.get(dir) || [];
+      const name = stem(fileName(r)).toLowerCase();
+      let owner = null;
+      for (const c of dicoms) {
+        const s = stem(fileName(c)).toLowerCase();
+        if (s && name.startsWith(s) && (!owner || s.length > stem(fileName(owner)).length)) owner = c;
+      }
+      if (!owner && dicoms.length) {
+        const count = new Map();
+        for (const c of dicoms) count.set(c.studyUid, (count.get(c.studyUid) || 0) + 1);
+        const best = [...count].sort((a, b) => b[1] - a[1])[0][0];
+        owner = dicoms.find((c) => c.studyUid === best);
+        r.refs = [];
+      } else {
+        r.refs = owner ? [owner.sop] : [];
+      }
+      if (owner) {
+        for (const k of ['studyUid', 'patientName', 'patientId', 'studyDate', 'studyDesc', 'accession']) r[k] = owner[k];
+      } else {
+        r.studyUid = `folder:${dir}`;
+        r.patientName = dir.split('/').pop() || 'Images';
+        r.patientId = r.studyDate = r.studyDesc = r.accession = '';
+      }
+    }
+  }
+
   rebuild() {
+    this._placePlain();
     this.studies = new Map();
     this.parent = new Map();
     this.children = new Map();
