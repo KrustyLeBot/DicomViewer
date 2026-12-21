@@ -1,0 +1,9 @@
+{
+  "label": "Demo · synthetic chest phantom",
+  "files": [
+    "synthetic-chest/CT/CT000001.dcm",
+    "synthetic-chest/SEG/SEG000001.dcm",
+    "synthetic-chest/SR/SR000001.dcm",
+    "synthetic-chest/SC/SC000001.dcm"
+  ]
+}

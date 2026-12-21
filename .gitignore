@@ -1,0 +1,31 @@
+# Patient data never goes in git: no DICOM files, no sample study folders.
+*.dcm
+*.DCM
+*.dicom
+# Except an optional demo case served by the web app: de-identified files only.
+!web/public/demo/**/*.dcm
+st_*/
+web/scratch/
+# The release workflow copies the desktop exe here before the image build.
+web/public/download/
+
+# Python (desktop)
+__pycache__/
+*.py[cod]
+.venv/
+desktop/build/
+# The exe is built by the release workflow, never committed.
+desktop/dist/
+
+# Node (web)
+web/node_modules/
+web/dist/
+web/.vite/
+
+# Local tooling
+.claude/
+.vscode/
+.idea/
+*.log
+Thumbs.db
+.DS_Store

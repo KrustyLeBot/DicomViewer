@@ -1,0 +1,23 @@
+{
+  "name": "dicomviewer-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite dev --port 5173",
+    "build": "vite build",
+    "preview": "vite preview",
+    "gen-dict": "node scripts/gen-dict.mjs"
+  },
+  "dependencies": {
+    "@cornerstonejs/codec-charls": "^1.2.7",
+    "@cornerstonejs/codec-openjpeg": "^1.3.6",
+    "jpeg-lossless-decoder-js": "^2.1.2"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.3.1",
+    "dcmjs": "^0.52.0",
+    "svelte": "^5.57.1",
+    "vite": "^8.3.0"
+  }
+}

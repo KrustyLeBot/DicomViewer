@@ -1,0 +1,20 @@
+# Self-hosted web app. Static files only: DICOM files are read and decoded in
+# the browser, nothing is uploaded to this server.
+#
+#   docker compose up -d        then open http://localhost:8967
+#
+# DICOMVIEWER_VERSION pins a release (e.g. 1.0.3); DICOMVIEWER_PORT changes the host port.
+services:
+  dicomviewer:
+    image: ghcr.io/krustylebot/dicomviewer:${DICOMVIEWER_VERSION:-latest}
+    container_name: dicomviewer
+    restart: unless-stopped
+    ports:
+      - "${DICOMVIEWER_PORT:-8967}:8080"
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

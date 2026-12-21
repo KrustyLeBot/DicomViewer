@@ -1,0 +1,9 @@
+node_modules
+dist
+scratch
+.vite
+Dockerfile
+.dockerignore
+*.log
+*.dcm
+!public/demo/**/*.dcm
