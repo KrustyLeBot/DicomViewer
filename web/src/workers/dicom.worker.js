@@ -17,6 +17,7 @@ setCodecLoader({
   openjpeg: () => emscripten(import('@cornerstonejs/codec-openjpeg/decodewasmjs'), import('@cornerstonejs/codec-openjpeg/decodewasm?url')),
   charls: () => emscripten(import('@cornerstonejs/codec-charls/decodewasmjs'), import('@cornerstonejs/codec-charls/decodewasm?url')),
   lossless: async () => (await import('jpeg-lossless-decoder-js')).Decoder,
+  jpeg12: async () => (await import('../lib/vendor/jpeg12.js')).default,
 });
 
 const HEADER_PROBE = 512 * 1024;

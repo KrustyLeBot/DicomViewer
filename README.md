@@ -75,7 +75,7 @@ Chrome and Edge use the File System Access API and ask once for permission to ed
 
 Tag editing rewrites only the bytes of the edited element and fixes the lengths of the enclosing items, sequences and group; the rest of the file, pixel data included, stays byte-identical. Every edit is re-parsed before it is written, values are validated against their VR, and text that the file's character set cannot hold is refused.
 
-Supported transfer syntaxes: implicit/explicit VR little endian, explicit big endian, RLE, JPEG baseline, JPEG lossless, JPEG-LS, JPEG 2000. Deflated is not supported.
+Supported transfer syntaxes: implicit/explicit VR little endian, explicit big endian, RLE, JPEG baseline, JPEG extended (8 and 12-bit grayscale), JPEG lossless, JPEG-LS, JPEG 2000. Deflated is not supported.
 
 ### Self-host the web app
 

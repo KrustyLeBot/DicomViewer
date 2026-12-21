@@ -10,7 +10,7 @@ const SEG_PALETTE = [[46, 204, 143], [255, 99, 132], [91, 140, 255], [255, 180, 
 // ------------------------------------------------------------------ codecs (lazy)
 
 let codecLoader = null;
-/** loader: { openjpeg: () => Promise<module>, charls: () => Promise<module>, lossless: () => Promise<Decoder class> } */
+/** loader: { openjpeg, charls: () => Promise<module>, lossless, jpeg12: () => Promise<Decoder class> } */
 export function setCodecLoader(loader) {
   codecLoader = loader;
 }
@@ -79,6 +79,16 @@ async function decodeJpegLossless(bytes, bitsAllocated) {
   const bpp = bitsAllocated <= 8 ? 1 : 2;
   const out = d.decode(bytes.buffer, bytes.byteOffset, bytes.length, bpp);
   return new Uint8Array(out.buffer, out.byteOffset, out.byteLength);
+}
+
+/** 12-bit DCT JPEG (JPEG Extended), which browsers cannot decode. Grayscale only, 16-bit samples. */
+async function decodeJpeg12(bytes, cols, rows) {
+  const JpegImage = await codec('jpeg12');
+  const j = new JpegImage();
+  j.parse(bytes);
+  j.colorTransform = false;
+  if (j.components.length !== 1) throw new Error('12-bit color JPEG is not supported');
+  return j.getData16(cols, rows);
 }
 
 /** Browser-native baseline JPEG decode. Returns RGBA pixels. */
@@ -300,6 +310,9 @@ async function decodeFrames(parsed, { maxFrames = Infinity } = {}) {
         for (let i = 0; i < n; i++) g[i] = rgba[i * 4];
         frames.push(g);
       }
+    } else if (ts === TS.JPEG_EXTENDED || ts === TS.JPEG_BASELINE) {
+      const u16 = await decodeJpeg12(fr, cols, rows);
+      frames.push(finish(signed ? new Int16Array(u16.buffer, u16.byteOffset, u16.length) : u16));
     } else if (ts === TS.J2K || ts === TS.J2K_LOSSLESS || ts === TS.HTJ2K || ts === TS.HTJ2K_LOSSLESS || ts === TS.HTJ2K_LOSSLESS_RPCL) {
       const r = await decodeJ2K(fr);
       if (r.comps === 3) {
